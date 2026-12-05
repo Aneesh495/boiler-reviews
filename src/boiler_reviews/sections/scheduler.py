@@ -123,14 +123,18 @@ def export_icalendar(selected: dict[str, SectionOption], *, term_starts_on: str,
             if not meeting.known or meeting.start_minute is None or meeting.end_minute is None:
                 continue
             first = start.fromordinal(start.toordinal() + ((meeting.weekday - start.weekday()) % 7))
-            last = date.fromordinal(end.toordinal() - ((end.weekday() - meeting.weekday) % 7))
+            if first > end:
+                continue
+            # Count local meeting dates so an evening class on the final day
+            # isn't dropped when its UTC timestamp falls on the next day.
+            occurrences = (end - first).days // 7 + 1
             lines.extend([
                 "BEGIN:VEVENT",
                 f"UID:{_escape(option.section_id)}-{index}@boiler-reviews",
                 f"SUMMARY:{_escape(course_code)} { _escape(option.label) }",
                 f"DTSTART;TZID={meeting.timezone}:{first.strftime('%Y%m%d')}T{_format_time(meeting.start_minute)}",
                 f"DTEND;TZID={meeting.timezone}:{first.strftime('%Y%m%d')}T{_format_time(meeting.end_minute)}",
-                f"RRULE:FREQ=WEEKLY;UNTIL={last.strftime('%Y%m%d')}T235959Z",
+                f"RRULE:FREQ=WEEKLY;COUNT={occurrences}",
                 f"LOCATION:{_escape(meeting.location or 'TBD')}",
                 "END:VEVENT",
             ])
