@@ -39,5 +39,24 @@ def test_section_search_and_calendar_export():
     assert result.selected["MA101"].section_id == "C"
     calendar = export_icalendar(result.selected, term_starts_on="2026-08-24", term_ends_on="2026-12-19")
     assert "BEGIN:VEVENT" in calendar
-    assert "RRULE:FREQ=WEEKLY;UNTIL=20261214T235959Z" in calendar
+    assert "RRULE:FREQ=WEEKLY;COUNT=17" in calendar
     assert "TZID=America/Indiana/Indianapolis" in calendar
+
+
+def test_calendar_omits_a_weekday_not_in_the_term():
+    option = SectionOption("CS101", 1, "A", "Lecture A", (meeting(600, 660, weekday=2),))
+    calendar = export_icalendar({"CS101": option}, term_starts_on="2026-08-24", term_ends_on="2026-08-25")
+    assert "BEGIN:VEVENT" not in calendar
+
+
+def test_calendar_keeps_the_final_evening_meeting_on_its_local_date():
+    option = SectionOption("CS101", 1, "A", "Evening Lecture", (meeting(20 * 60, 21 * 60),))
+    calendar = export_icalendar({"CS101": option}, term_starts_on="2026-08-24", term_ends_on="2026-08-31")
+    assert "DTSTART;TZID=America/Indiana/Indianapolis:20260824T200000" in calendar
+    assert "RRULE:FREQ=WEEKLY;COUNT=2" in calendar
+
+
+def test_calendar_includes_a_meeting_in_a_one_day_term():
+    option = SectionOption("CS101", 1, "A", "Lecture A", (meeting(600, 660),))
+    calendar = export_icalendar({"CS101": option}, term_starts_on="2026-08-24", term_ends_on="2026-08-24")
+    assert "RRULE:FREQ=WEEKLY;COUNT=1" in calendar
