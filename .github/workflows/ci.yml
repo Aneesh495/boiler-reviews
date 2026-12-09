@@ -40,6 +40,31 @@ jobs:
       - run: python -m venv venv
       - run: venv/bin/pip install -r requirements.txt
       - run: venv/bin/ruff check src tests app.py init_db.py seed_db.py
+      - name: Verify PostgreSQL migrations and application readiness
+        env:
+          DATABASE_URL: postgresql+psycopg://postgres:postgres@127.0.0.1:5432/boiler_reviews_ci
+          PYTHONPATH: src
+        run: |
+          venv/bin/python - <<'PYTHON'
+          from boiler_reviews.config import Settings
+          from boiler_reviews.db.migrate import upgrade
+          from boiler_reviews.db.session import build_engine
+          from boiler_reviews.web.app import create_app
+
+          settings = Settings.from_env()
+          engine = build_engine(settings)
+          try:
+              assert engine.dialect.name == "postgresql"
+              assert upgrade(engine), "Expected migrations to apply to a fresh database"
+              assert not upgrade(engine), "Expected repeated migrations to be a no-op"
+          finally:
+              engine.dispose()
+
+          app = create_app(settings)
+          with app.test_client() as client:
+              response = client.get("/ready")
+              assert response.status_code == 200, response.get_json()
+          PYTHON
       - run: PYTHONPATH=src venv/bin/python -m pytest -q
       - run: npm ci
         working-directory: client
