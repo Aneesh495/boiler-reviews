@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import sqlite3
 from contextlib import closing
+from pathlib import Path
 
 from boiler_reviews.db.legacy import inspect_legacy
 
@@ -29,3 +30,15 @@ def test_legacy_report_preserves_unknown_authorship(tmp_path):
     assert report.unknown_authorship == 12
     assert report.invalid_ratings == 0
     assert report.missing_foreign_keys == 0
+
+
+def test_ci_legacy_fixture_can_be_inspected_from_a_clean_checkout(tmp_path):
+    database = tmp_path / "synthetic.sqlite"
+    fixture = Path(__file__).parent / "legacy-acceptance.sql"
+    with closing(sqlite3.connect(database)) as connection:
+        connection.executescript(fixture.read_text(encoding="utf-8"))
+
+    report = inspect_legacy(database)
+    assert report.rows == {"course_stats": 1, "courses": 1, "reviews": 1, "semesters": 1}
+    assert report.unknown_authorship == 1
+    assert report.invalid_ratings == report.missing_foreign_keys == 0
