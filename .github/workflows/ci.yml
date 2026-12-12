@@ -82,6 +82,28 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: client/package-lock.json
       - run: python -m venv venv && venv/bin/pip install -r requirements.txt
-      - run: make acceptance
+      - run: npm ci
+        working-directory: client
+      - name: Run acceptance with a synthetic legacy database
+        env:
+          CI: 'true'
+          LEGACY_DB_PATH: ${{ runner.temp }}/boiler-reviews-legacy.sqlite
+        run: |
+          venv/bin/python - <<'PYTHON'
+          import os
+          import sqlite3
+          from contextlib import closing
+          from pathlib import Path
+
+          fixture = Path("tests/legacy-acceptance.sql")
+          with closing(sqlite3.connect(os.environ["LEGACY_DB_PATH"])) as conn:
+              conn.executescript(fixture.read_text(encoding="utf-8"))
+          PYTHON
+          make acceptance
       - run: make verify
