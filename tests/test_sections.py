@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from datetime import datetime
+
 from boiler_reviews.sections.scheduler import (
     Meeting,
     SectionOption,
@@ -60,3 +62,17 @@ def test_calendar_includes_a_meeting_in_a_one_day_term():
     option = SectionOption("CS101", 1, "A", "Lecture A", (meeting(600, 660),))
     calendar = export_icalendar({"CS101": option}, term_starts_on="2026-08-24", term_ends_on="2026-08-24")
     assert "RRULE:FREQ=WEEKLY;COUNT=1" in calendar
+
+
+def test_calendar_events_share_a_utc_creation_timestamp():
+    option = SectionOption("CS101", 1, "A", "Lecture", (meeting(600, 660), meeting(720, 780, weekday=2)))
+    calendar = export_icalendar({"CS101": option}, term_starts_on="2026-08-24", term_ends_on="2026-08-31")
+    events = calendar.split("BEGIN:VEVENT\r\n")[1:]
+    assert len(events) == 2
+    stamps = []
+    for event in events:
+        event_lines = event.split("END:VEVENT\r\n", 1)[0].splitlines()
+        (stamp,) = (line.removeprefix("DTSTAMP:") for line in event_lines if line.startswith("DTSTAMP:"))
+        datetime.strptime(stamp, "%Y%m%dT%H%M%SZ")
+        stamps.append(stamp)
+    assert stamps[0] == stamps[1]
