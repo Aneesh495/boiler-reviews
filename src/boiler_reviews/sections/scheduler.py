@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from collections.abc import Iterable
 from dataclasses import dataclass
-from datetime import date
+from datetime import UTC, date, datetime
 
 
 @dataclass(frozen=True, slots=True)
@@ -117,6 +117,7 @@ def _escape(value: str) -> str:
 def export_icalendar(selected: dict[str, SectionOption], *, term_starts_on: str, term_ends_on: str, calendar_name: str = "Boiler Reviews schedule") -> str:
     start = date.fromisoformat(term_starts_on)
     end = date.fromisoformat(term_ends_on)
+    stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
     lines = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Boiler Reviews//Academic Planner//EN", f"X-WR-CALNAME:{_escape(calendar_name)}"]
     for course_code, option in sorted(selected.items()):
         for index, meeting in enumerate(option.meetings):
@@ -130,6 +131,7 @@ def export_icalendar(selected: dict[str, SectionOption], *, term_starts_on: str,
             occurrences = (end - first).days // 7 + 1
             lines.extend([
                 "BEGIN:VEVENT",
+                f"DTSTAMP:{stamp}",
                 f"UID:{_escape(option.section_id)}-{index}@boiler-reviews",
                 f"SUMMARY:{_escape(course_code)} { _escape(option.label) }",
                 f"DTSTART;TZID={meeting.timezone}:{first.strftime('%Y%m%d')}T{_format_time(meeting.start_minute)}",
