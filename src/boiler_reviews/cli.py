@@ -4,11 +4,13 @@ import argparse
 import hashlib
 import json
 import os
+import sqlite3
 import statistics
 import subprocess
 import sys
 import tempfile
 import time
+from contextlib import closing
 from dataclasses import asdict
 from datetime import UTC
 from pathlib import Path
@@ -16,7 +18,7 @@ from typing import Any
 
 from sqlalchemy import select
 
-from boiler_reviews.catalog.adapters import load_catalog
+from boiler_reviews.catalog.adapters import CatalogAdapterError, load_catalog
 from boiler_reviews.catalog.parser import parse_prerequisites
 from boiler_reviews.catalog.service import activate_catalog, stage_catalog
 from boiler_reviews.config import Settings, project_root
@@ -180,7 +182,24 @@ def _write_manifest(root: Path) -> None:
 
 
 def command_acceptance() -> None:
-    command_demo(); command_migrate_legacy(True); command_census(); command_benchmark()
+    # The preserved legacy backup is local and not part of a checkout. When it is
+    # absent and no LEGACY_DB_PATH is given, inspect the synthetic legacy fixture
+    # that scheduled CI builds, so the dry-run step can still run.
+    _, default_legacy = paths()
+    use_fixture = "LEGACY_DB_PATH" not in os.environ and not default_legacy.is_file()
+    if use_fixture:
+        fixture_db = project_root() / ".runtime" / "legacy-acceptance" / "legacy.sqlite"
+        fixture_db.parent.mkdir(parents=True, exist_ok=True)
+        fixture_db.unlink(missing_ok=True)
+        with closing(sqlite3.connect(fixture_db)) as connection:
+            connection.executescript((project_root() / "tests" / "legacy-acceptance.sql").read_text(encoding="utf-8"))
+        os.environ["LEGACY_DB_PATH"] = str(fixture_db)
+    try:
+        command_demo(); command_migrate_legacy(True)
+    finally:
+        if use_fixture:
+            os.environ.pop("LEGACY_DB_PATH", None)
+    command_census(); command_benchmark()
     root = project_root(); parser_cases = 0
     for index in range(1000):
         if parse_prerequisites(f"CS{index:03d} AND (MA101 OR MA102)").status == "parsed":
@@ -241,7 +260,28 @@ def main() -> None:
     configure_logging(); parser = argparse.ArgumentParser(description="Boiler Reviews operational commands"); sub = parser.add_subparsers(dest="command", required=True)
     sub.add_parser("demo"); catalog = sub.add_parser("import-catalog"); catalog.add_argument("path"); catalog.add_argument("--format", choices=["json", "csv"]); legacy = sub.add_parser("migrate-legacy"); legacy.add_argument("--dry-run", action="store_true"); recon = sub.add_parser("reconcile"); recon.add_argument("--repair", action="store_true")
     for name in ("census", "benchmark", "acceptance", "verify"): sub.add_parser(name)
-    args = parser.parse_args(); handlers = {"demo": command_demo, "import-catalog": lambda: command_import_catalog(args.path, args.format), "migrate-legacy": lambda: command_migrate_legacy(args.dry_run), "reconcile": lambda: command_reconcile(args.repair), "census": command_census, "benchmark": command_benchmark, "acceptance": command_acceptance, "verify": command_verify}; handlers[args.command]()
+    args = parser.parse_args()
+    try:
+        dispatch(args)
+    except INPUT_ERRORS as error:
+        # Operator mistakes such as a missing catalog file or legacy backup get one
+        # line on stderr instead of a traceback.
+        print(f"boiler-reviews {args.command}: {describe_input_error(error)}", file=sys.stderr)
+        raise SystemExit(1) from None
+
+
+# Errors caused by the operator's inputs or environment, reported without a traceback.
+INPUT_ERRORS: tuple[type[BaseException], ...] = (OSError, UnicodeDecodeError, CatalogAdapterError, sqlite3.Error)
+
+
+def describe_input_error(error: BaseException) -> str:
+    if isinstance(error, UnicodeDecodeError):
+        return f"input is not valid UTF-8 ({error.reason} at byte {error.start})"
+    return str(error)
+
+
+def dispatch(args: argparse.Namespace) -> None:
+    handlers = {"demo": command_demo, "import-catalog": lambda: command_import_catalog(args.path, args.format), "migrate-legacy": lambda: command_migrate_legacy(args.dry_run), "reconcile": lambda: command_reconcile(args.repair), "census": command_census, "benchmark": command_benchmark, "acceptance": command_acceptance, "verify": command_verify}; handlers[args.command]()
 
 
 if __name__ == "__main__":
