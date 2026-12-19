@@ -43,7 +43,10 @@ class LegacyReport:
 
 def inspect_legacy(path: Path) -> LegacyReport:
     """Inspect the original SQLite schema without writing to either database."""
-    conn = sqlite3.connect(path)
+    if not path.is_file():
+        raise FileNotFoundError(f"legacy database not found: {path}")
+    # Read-only mode keeps a mistyped path from being created as an empty database.
+    conn = sqlite3.connect(path.resolve().as_uri() + "?mode=ro", uri=True)
     conn.row_factory = sqlite3.Row
     try:
         tables = {
