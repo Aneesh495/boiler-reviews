@@ -76,3 +76,17 @@ def test_calendar_events_share_a_utc_creation_timestamp():
         datetime.strptime(stamp, "%Y%m%dT%H%M%SZ")
         stamps.append(stamp)
     assert stamps[0] == stamps[1]
+
+
+def test_unavailable_time_blocks_overlapping_section_but_not_adjacent_section():
+    overlap = SectionOption("CS101", 1, "A", "Earlier", (meeting(600, 660),))
+    adjacent = SectionOption("CS101", 1, "B", "Later", (meeting(660, 720),))
+    blocked = (meeting(630, 660),)
+    conflict = validate_schedule({"CS101": overlap}, blocked=blocked)
+    assert conflict.status == "invalid"
+    assert conflict.conflicts == ("CS101 Earlier conflicts with an unavailable time",)
+    assert validate_schedule({"CS101": adjacent}, blocked=blocked).status == "valid"
+    assert choose_sections({"CS101": 1}, [overlap], blocked=blocked).status == "infeasible"
+    result = choose_sections({"CS101": 1}, [overlap, adjacent], blocked=blocked)
+    assert result.status == "feasible"
+    assert result.selected == {"CS101": adjacent}
