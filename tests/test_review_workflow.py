@@ -64,3 +64,48 @@ def test_published_revision_remains_public_while_edit_is_pending(client, app):
     public = client.get("/api/v1/reviews").json
     assert public["total"] == 1
     assert public["items"][0]["content"]["overall"] == 5
+
+
+def test_statistics_keep_only_the_approved_revision_after_rejection(client, app):
+    endpoint = f"/api/v1/courses/{app.config['TEST_COURSE_ID']}/statistics"
+
+    def submitted_review(email):
+        assert client.post("/api/v1/auth/register", json={
+            "email": email, "password": "a-long-test-password", "display_name": "Student",
+        }).status_code == 201
+        created = client.post("/api/v1/reviews", json=review_payload(client, app))
+        assert created.status_code == 201
+        review_id = created.json["id"]
+        assert client.post(f"/api/v1/reviews/{review_id}/submit").json["status"] == "submitted"
+        with app.config["TEST_FACTORY"]() as session:
+            account = session.scalar(select(Account).where(Account.email == email))
+            account.roles_json = ["moderator"]
+            session.commit()
+        return review_id
+
+    def decide(review_id, decision):
+        response = client.post(
+            f"/api/v1/moderation/reviews/{review_id}",
+            json={"decision": decision, "reason": "Fixture decision"},
+        )
+        assert response.status_code == 200
+        assert response.json["status"] == decision
+
+    review_id = submitted_review("approved@test.invalid")
+    decide(review_id, "published")
+    previous = client.get(endpoint).json
+    assert previous["review_count"] == 1
+
+    edit = dict(review_payload(client, app), overall=2, revision=1)
+    assert client.patch(f"/api/v1/reviews/{review_id}", json=edit).json["status"] == "submitted"
+    decide(review_id, "rejected")
+
+    assert client.post("/api/v1/auth/logout").status_code < 400
+    never_approved = submitted_review("rejected@test.invalid")
+    decide(never_approved, "rejected")
+
+    public = client.get("/api/v1/reviews").json
+    assert public["total"] == 1
+    assert public["items"][0]["content"]["overall"] == 5
+    assert client.get(endpoint).json == previous
+    assert client.get(endpoint, query_string={"term_id": app.config["TEST_TERM_ID"]}).json == previous
