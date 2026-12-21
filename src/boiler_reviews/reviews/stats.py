@@ -142,7 +142,7 @@ def course_statistics(session: Session, *, course_id: str, term_id: str | None =
     statement = (
         select(ReviewRevision)
         .join(Review, ReviewRevision.review_id == Review.id)
-        .where(Review.course_id == course_id, Review.status.in_(["published", "submitted"]), ReviewRevision.revision == Review.published_revision)
+        .where(Review.course_id == course_id, Review.status.in_(["published", "submitted", "rejected"]), ReviewRevision.revision == Review.published_revision)
     )
     if term_id:
         statement = statement.where(Review.term_id == term_id)
