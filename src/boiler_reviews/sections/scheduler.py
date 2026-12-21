@@ -50,6 +50,10 @@ def _conflicts(left: SectionOption, right: SectionOption) -> bool:
     return any(first.overlaps(second) for first in left.meetings for second in right.meetings)
 
 
+def _conflicts_with_unavailable_time(option: SectionOption, blocked: tuple[Meeting, ...]) -> bool:
+    return any(meeting.overlaps(unavailable) for meeting in option.meetings for unavailable in blocked)
+
+
 def validate_schedule(selected: dict[str, SectionOption], *, expected_terms: dict[str, int] | None = None, blocked: tuple[Meeting, ...] = ()) -> ScheduleResult:
     conflicts: list[str] = []
     unknown: list[str] = []
@@ -59,7 +63,7 @@ def validate_schedule(selected: dict[str, SectionOption], *, expected_terms: dic
             conflicts.append(f"{code} section {option.section_id} is in term {option.term_index}, not the planned term")
         if option.has_unknown_meetings:
             unknown.append(f"{code} {option.label} has unknown meeting time")
-        if any(_conflicts(option, blocked_item) for blocked_item in blocked):
+        if _conflicts_with_unavailable_time(option, blocked):
             conflicts.append(f"{code} {option.label} conflicts with an unavailable time")
     values = list(selected.values())
     for index, left in enumerate(values):
@@ -92,7 +96,7 @@ def choose_sections(
         for option in sorted(by_course[code], key=lambda value: (value.has_unknown_meetings, value.section_id)):
             if any(_conflicts(option, existing) for existing in selected.values()):
                 continue
-            if any(_conflicts(option, blocked_item) for blocked_item in blocked):
+            if _conflicts_with_unavailable_time(option, blocked):
                 continue
             selected[code] = option
             if search(index + 1):
