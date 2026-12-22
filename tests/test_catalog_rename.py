@@ -1,4 +1,5 @@
 import unittest
+
 from boiler_reviews.catalog.impact import compare_catalogs, revalidate_saved_plan
 from boiler_reviews.catalog.schema import CatalogDocument
 
