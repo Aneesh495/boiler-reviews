@@ -15,7 +15,7 @@ All write endpoints accept JSON and return JSON errors of the shape `{ "error": 
 - `GET /api/v1/courses?q=&page=&page_size=` returns stable course identities with bounded pagination.
 - `GET /api/v1/courses/{course_id}` returns course evidence and term breakdown.
 - `GET /api/v1/courses/{course_id}/statistics?term_id=` returns counts, shrinkage interval, workload mean/quantiles, recommendation rate, and small-sample warnings.
-- `GET /api/v1/rankings` returns preference factor contributions. Feasibility is a separate planner/validator concern and an infeasible course is never assigned a preference score.
+- `GET /api/v1/rankings` returns preference factor contributions. Feasibility is a separate planner/validator concern and an infeasible course is never assigned a preference score. Workload tolerance and each weight must be finite and nonnegative; their combined weight must also be finite. Invalid query values return HTTP 400 with a field-specific validation error.
 - `GET /api/v1/reviews?page=&page_size=` returns public approved revisions. A pending edit continues to expose the last approved revision.
 
 ## Review workflow
