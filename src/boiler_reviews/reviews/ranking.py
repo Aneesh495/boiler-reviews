@@ -1,7 +1,10 @@
 from __future__ import annotations
 
-from dataclasses import dataclass
-from math import log1p
+from collections.abc import Mapping
+from dataclasses import dataclass, fields
+from math import isfinite, log1p
+
+from boiler_reviews.common.errors import ValidationError
 
 
 @dataclass(frozen=True, slots=True)
@@ -11,6 +14,34 @@ class RankingPreferences:
     workload_weight: float = 0.25
     degree_progress_weight: float = 0.25
     preference_weight: float = 0.25
+
+    def __post_init__(self) -> None:
+        for field in fields(self):
+            value = getattr(self, field.name)
+            if not isfinite(value) or value < 0:
+                raise ValidationError("Invalid ranking preference.", fields={
+                    field.name: "Must be a finite nonnegative number.",
+                })
+        weights = [self.evidence_weight, self.workload_weight,
+                   self.degree_progress_weight, self.preference_weight]
+        if not isfinite(sum(weights)):
+            raise ValidationError("Ranking weights overflow.", fields={
+                "weights": "The combined weights must be finite.",
+            })
+
+    @classmethod
+    def from_query(cls, query: Mapping[str, str]) -> RankingPreferences:
+        defaults = cls()
+        values = {}
+        for field in fields(cls):
+            raw = query.get(field.name, str(getattr(defaults, field.name)))
+            try:
+                values[field.name] = float(raw)
+            except ValueError as error:
+                raise ValidationError("Invalid ranking preference.", fields={
+                    field.name: "Must be a finite nonnegative number.",
+                }) from error
+        return cls(**values)
 
 
 @dataclass(frozen=True, slots=True)

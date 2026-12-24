@@ -270,13 +270,7 @@ def create_app(settings: Settings | None = None) -> Flask:
 
     @app.get("/api/v1/rankings")
     def rankings_endpoint() -> Any:
-        preferences = RankingPreferences(
-            workload_tolerance_hours=float(request.args.get("workload_tolerance_hours", "10")),
-            evidence_weight=float(request.args.get("evidence_weight", ".25")),
-            workload_weight=float(request.args.get("workload_weight", ".25")),
-            degree_progress_weight=float(request.args.get("degree_progress_weight", ".25")),
-            preference_weight=float(request.args.get("preference_weight", ".25")),
-        )
+        preferences = RankingPreferences.from_query(request.args)
         with session_scope(factory) as session_db:
             candidates: list[CourseCandidate] = []
             for course in session_db.scalars(select(Course).order_by(Course.stable_code)).all():
