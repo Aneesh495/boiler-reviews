@@ -1,9 +1,28 @@
 """Finite structural graph controls, not course eligibility."""
-from itertools import product
 import unittest
+from itertools import product
 
 from boiler_reviews.catalog.ast import AllOf, AnyOf, CourseRef, GradeAtLeast
 from boiler_reviews.catalog.graph import PrerequisiteGraph, ShortestDependency
+
+
+def enumerate_shortest(adjacency, start, target):
+    paths = []
+
+    def visit(path):
+        if path[-1] == target:
+            paths.append(path)
+            return
+        for nxt in adjacency[path[-1]]:
+            if nxt not in path:
+                visit(path + (nxt,))
+
+    visit((start,))
+    if not paths:
+        return None
+    length = min(map(len, paths))
+    shortest = sorted(p for p in paths if len(p) == length)
+    return ShortestDependency(shortest[0], min(2, len(shortest)))
 
 
 class ShortestDependencyTests(unittest.TestCase):
@@ -33,22 +52,6 @@ class ShortestDependencyTests(unittest.TestCase):
                 for label, neighbors in adjacency.items()
             })
             for start, target in product(labels, repeat=2):
-                paths = []
-
-                def visit(path):
-                    if path[-1] == target:
-                        paths.append(path)
-                        return
-                    for nxt in adjacency[path[-1]]:
-                        if nxt not in path:
-                            visit(path + (nxt,))
-
-                visit((start,))
-                if paths:
-                    length = min(map(len, paths))
-                    shortest = sorted(p for p in paths if len(p) == length)
-                    expected = ShortestDependency(shortest[0], min(2, len(shortest)))
-                else:
-                    expected = None
+                expected = enumerate_shortest(adjacency, start, target)
                 self.assertEqual(graph.shortest_dependency(start, target), expected)
                 self.assertEqual(graph.dependency_path(start, target), expected.path if expected else None)
