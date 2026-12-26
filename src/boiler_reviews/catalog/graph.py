@@ -36,6 +36,30 @@ class Eligibility:
     reasons: tuple[str, ...]
 
 
+@dataclass(frozen=True, slots=True)
+class FiniteOrder:
+    """A structural witness only, not a determination of course eligibility."""
+
+    layers: tuple[tuple[str, ...], ...]
+    unresolved: tuple[str, ...]
+    productive_cycle_members: tuple[str, ...]
+
+
+def _has_finite_order(expression: Expr, available: set[str]) -> bool:
+    if isinstance(expression, CourseRef):
+        return expression.code in available
+    if isinstance(expression, GradeAtLeast):
+        # A reachable course does not establish its actual grade.
+        return False
+    if isinstance(expression, AllOf):
+        return all(_has_finite_order(item, available) for item in expression.items)
+    if isinstance(expression, AnyOf):
+        return any(_has_finite_order(item, available) for item in expression.items)
+    # Credit, permission, placement and concurrent prerequisites need external
+    # evidence. Treat them as opaque, not as terminal derivations.
+    return False
+
+
 class PrerequisiteGraph:
     def __init__(self, expressions: dict[str, Expr], provenance: dict[str, str] | None = None) -> None:
         self.expressions = expressions
@@ -109,6 +133,26 @@ class PrerequisiteGraph:
             if node not in indices:
                 visit(node)
         return tuple(reports)
+
+    def finite_strict_order(self, *, available: Iterable[str] = ()) -> FiniteOrder:
+        """Derive finite course-only prerequisite witnesses from explicit seeds.
+
+        Unresolved means no witness in this restricted model, not impossible.
+        Grade, permission, credit and concurrent requirements remain opaque.
+        The existing structural SCC report and eligibility evaluator are unchanged.
+        """
+        known = set(available)
+        pending = set(self.expressions) - known
+        layers: list[tuple[str, ...]] = []
+        while pending:
+            ready = tuple(sorted(code for code in pending if _has_finite_order(self.expressions[code], known)))
+            if not ready:
+                break
+            layers.append(ready)
+            pending.difference_update(ready)
+            known.update(ready)
+        cyclic = {code for report in self.strict_cycles() for code in report.nodes}
+        return FiniteOrder(tuple(layers), tuple(sorted(pending)), tuple(sorted(cyclic & known)))
 
     def dependency_path(self, start: str, target: str) -> tuple[str, ...] | None:
         adjacency: dict[str, list[str]] = {}
