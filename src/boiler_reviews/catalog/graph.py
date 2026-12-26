@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from collections import deque
 from collections.abc import Iterable
 from dataclasses import dataclass
 
@@ -43,6 +44,18 @@ class FiniteOrder:
     layers: tuple[tuple[str, ...], ...]
     unresolved: tuple[str, ...]
     productive_cycle_members: tuple[str, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class ShortestDependency:
+    """One canonical structural path and its shortest-path multiplicity.
+
+    shortest_paths is saturated at two: two means two or more distinct
+    vertex sequences. This says nothing about prerequisite eligibility.
+    """
+
+    path: tuple[str, ...]
+    shortest_paths: int
 
 
 def _has_finite_order(expression: Expr, available: set[str]) -> bool:
@@ -169,6 +182,36 @@ class PrerequisiteGraph:
                     visited.add(prerequisite)
                     frontier.append((prerequisite, path + (prerequisite,)))
         return None
+
+
+    def shortest_dependency(self, start: str, target: str) -> ShortestDependency | None:
+        """Classify shortest structural explanations; ignore expression semantics."""
+        adjacency: dict[str, set[str]] = {}
+        for edge in self.edges:
+            adjacency.setdefault(edge.dependent, set()).add(edge.prerequisite)
+        distance = {start: 0}
+        multiplicity = {start: 1}
+        parent: dict[str, str] = {}
+        frontier = deque([start])
+        while frontier:
+            current = frontier.popleft()
+            if target in distance and distance[current] >= distance[target]:
+                break
+            next_distance = distance[current] + 1
+            for prerequisite in sorted(adjacency.get(current, ())):
+                if prerequisite not in distance:
+                    distance[prerequisite] = next_distance
+                    multiplicity[prerequisite] = multiplicity[current]
+                    parent[prerequisite] = current
+                    frontier.append(prerequisite)
+                elif distance[prerequisite] == next_distance:
+                    multiplicity[prerequisite] = min(2, multiplicity[prerequisite] + multiplicity[current])
+        if target not in distance:
+            return None
+        path = [target]
+        while path[-1] != start:
+            path.append(parent[path[-1]])
+        return ShortestDependency(tuple(reversed(path)), multiplicity[target])
 
 
 def evaluate(expression: Expr, *, completed: set[str], in_term: set[str], earned_credits: int, permissions: set[str] | None = None, placements: set[str] | None = None, grades: dict[str, str] | None = None) -> Eligibility:
