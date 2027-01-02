@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import math
 import os
 import secrets
 from dataclasses import dataclass
@@ -33,6 +34,9 @@ class Settings:
         database_url = os.getenv(
             "DATABASE_URL", "sqlite:///instance/boiler_reviews.sqlite3"
         ).strip()
+        poll_seconds = float(os.getenv("WORKER_POLL_SECONDS", "1"))
+        if not math.isfinite(poll_seconds) or poll_seconds <= 0:
+            raise ValueError("WORKER_POLL_SECONDS must be finite and positive")
         return cls(
             environment=environment,
             secret_key=secret_key,
@@ -42,7 +46,7 @@ class Settings:
             database_pool_size=int(os.getenv("DATABASE_POOL_SIZE", "20")),
             database_max_overflow=int(os.getenv("DATABASE_MAX_OVERFLOW", "30")),
             planner_time_limit_seconds=int(os.getenv("PLANNER_TIME_LIMIT_SECONDS", "15")),
-            worker_poll_seconds=float(os.getenv("WORKER_POLL_SECONDS", "1")),
+            worker_poll_seconds=poll_seconds,
             task_lease_seconds=int(os.getenv("TASK_LEASE_SECONDS", "60")),
             csrf_enabled=environment != "test" or os.getenv("DISABLE_CSRF", "0") != "1",
         )
